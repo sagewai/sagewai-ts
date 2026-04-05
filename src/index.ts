@@ -6,7 +6,7 @@
  *
  * @license AGPL-3.0
  * @see https://docs.sagewai.ai
- * @see https://github.com/sagecurator/atelier/blob/main/packages/sagewai/openapi/sagewai.yaml
+ * @see https://github.com/sagewai/sagewai/blob/main/packages/sagewai/openapi/sagewai.yaml
  */
 
 export type AuthMethod =
