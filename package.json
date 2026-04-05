@@ -1,0 +1,30 @@
+{
+  "name": "sagewai",
+  "version": "0.1.0",
+  "description": "Official TypeScript/JavaScript client for the Sagewai agent infrastructure platform",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "license": "AGPL-3.0",
+  "author": "Sagecurator <hello@sagewai.ai>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sagecurator/atelier",
+    "directory": "clients/wrappers/sagewai-ts"
+  },
+  "homepage": "https://sagewai.ai",
+  "keywords": ["sagewai", "ai", "agents", "llm", "harness", "orchestration"],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest"
+  },
+  "dependencies": {},
+  "peerDependencies": {},
+  "devDependencies": {
+    "typescript": "^6.0.0",
+    "vitest": "^4.0.0"
+  },
+  "note": "Uses native fetch API (Node 18+). No HTTP library dependency required."
+}
