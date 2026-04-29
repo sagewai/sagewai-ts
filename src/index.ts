@@ -227,6 +227,22 @@ export class SagewaiClient {
     await this.post(`/gateway/tokens/${encodeURIComponent(tokenId)}/revoke`, {});
   }
 
+  // ── Workflow runs ─────────────────────────────────────────
+
+  /** Submit a new run for a registered workflow. */
+  async enqueueRun(workflowName: string, req: EnqueueRequest): Promise<EnqueueResponse> {
+    return this.post<EnqueueResponse>(
+      `/api/v1/workflows/${encodeURIComponent(workflowName)}/runs`,
+      req,
+    );
+  }
+
+  /** Get the current state of a workflow run.
+   *  Effective env/secret keys are NAMES only — never plaintext. */
+  async getWorkflowRun(runId: string): Promise<WorkflowRun> {
+    return this.get<WorkflowRun>(`/workflows/runs/${encodeURIComponent(runId)}`);
+  }
+
   // ── Health ────────────────────────────────────────────────
 
   /** Check if the Sagewai server is healthy. */
