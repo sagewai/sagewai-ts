@@ -2,7 +2,30 @@
 
 Official TypeScript/JavaScript client for the [Sagewai](https://sagewai.ai) agent infrastructure platform.
 
-Sagewai's official client libraries exist to make integration seamless for developers in every language. They provide typed interfaces, proper authentication (API key, JWT, OAuth), error handling, and streaming support -- so you can build on Sagewai without needing to work directly with HTTP endpoints.
+This is a **thin RPC wrapper**. It does not execute work — it submits enqueue requests to a Sagewai control plane and queries run status. The worker fleet is the only executor; the wrapper never holds Tier-2 secrets.
+
+> Architecture: see [runtime topology](https://github.com/sagewai/platform/blob/main/docs/architecture/runtime-topology.md), [security tiers](https://github.com/sagewai/platform/blob/main/docs/architecture/security-tiers.md), [execution modes](https://github.com/sagewai/platform/blob/main/docs/architecture/execution-modes.md), [execution backends](https://github.com/sagewai/platform/blob/main/docs/architecture/execution-backends.md). Those docs are the contract.
+
+## Security model
+
+Sagewai has two credential tiers (see [security-tiers.md](https://github.com/sagewai/platform/blob/main/docs/architecture/security-tiers.md)). The wrapper sees **neither** in plaintext:
+
+- **Tier 1** — orchestration keys, in worker process env. The wrapper never references these.
+- **Tier 2** — user-task keys (Claude Code, GitHub tokens, AWS), in the sandbox's environment variables only. The wrapper only references Sealed *profile refs* (e.g. `acme-prod`).
+
+`WorkflowRun.effective_env_keys` and `effective_secret_keys` are **names only** — never values.
+
+## Execution modes
+
+Per [execution-modes.md](https://github.com/sagewai/platform/blob/main/docs/architecture/execution-modes.md):
+
+- `bare` — Mode 0 — pure orchestration on the worker, no sandbox.
+- `sandboxed` — Mode 1 — untrusted code, no customer creds.
+- `identity` — Mode 2 — sandbox + Sealed identity (DB / API / S3 with customer creds).
+- `full` — Mode 3 — CLI agent (Claude Code, Codex) + artifact destination.
+- `full_jit` — Mode 3b — Mode 3 + JIT credential callbacks.
+
+The wrapper exposes all five via the `ExecutionMode` string union.
 
 ## Install
 
@@ -10,30 +33,49 @@ Sagewai's official client libraries exist to make integration seamless for devel
 npm install sagewai
 # or
 pnpm add sagewai
-# or
-yarn add sagewai
 ```
 
 Requires Node.js 22+ (uses native fetch API).
 
-
-## Quick Start
+## Quick Start (Mode 0 — planning)
 
 ```typescript
 import { SagewaiClient } from "sagewai";
 
 const client = new SagewaiClient({
   baseUrl: "http://localhost:8100",
-  apiKey: "sk-harness-...",
+  apiKey: "sk-...",
 });
 
-// Chat through the harness (auto-routes to optimal model)
-const response = await client.chat({
-  model: "gpt-4o",
-  messages: [{ role: "user", content: "What is Sagewai?" }],
+const resp = await client.enqueueRun("summarise-brief", {
+  input_data: { brief: "Quarterly OKR draft for engineering" },
+  execution_mode: "bare",
 });
-console.log(response.content);
+console.log(`enqueued run ${resp.run_id} (${resp.status})`);
 ```
+
+## Mode 3 example — CLI agent (Claude Code building a portfolio site)
+
+```typescript
+const resp = await client.enqueueRun("build-portfolio-site", {
+  input_data: { brief: "minimalist Next.js portfolio" },
+  execution_mode: "full",
+  security_profile_ref: "customer-acme",
+  artifact_destination: { type: "github", target: "acme/portfolio" },
+});
+console.log(`enqueued Mode 3 run ${resp.run_id}`);
+```
+
+## Polling for completion
+
+```typescript
+const run = await client.getWorkflowRun(resp.run_id);
+console.log(`status: ${run.status} | secret keys (names only): ${run.effective_secret_keys}`);
+```
+
+## Legacy harness API
+
+Chat / agent registry / spend / token methods still exist on the client unchanged. The reference below documents them, but a few signatures and types in the legacy sections may have drifted from the actual `index.ts` surface and will be reconciled in a follow-up. The Pillar Examples further down reflect the current API.
 
 ## Streaming
 
@@ -192,53 +234,6 @@ import type {
 } from "sagewai";
 ```
 
-
-## Architecture & security model
-
-This client is a **thin wrapper** over the Sagewai REST API. It does
-not execute workflows itself — it submits enqueue requests to a
-Sagewai control plane and queries run status. The server's worker
-fleet does the actual work.
-
-### Two credential tiers
-
-Sagewai separates credentials into two tiers:
-
-- **Tier-1 (orchestration)** — the LLM key the Sagewai Agent uses
-  for planning and dispatch. Lives on the worker process. Operators
-  manage it with their existing infrastructure. **Clients never see
-  Tier-1 keys.**
-- **Tier-2 (user-task)** — per-customer credentials (Anthropic API
-  keys, GitHub tokens, AWS keys, customer database URLs) that CLI
-  agents and tools use inside the sandbox. **Clients never see
-  Tier-2 plaintext either** — clients only reference Sealed Identity
-  profiles by name (`security_profile_ref`).
-
-Your client code holds the Sagewai server's API key (which
-authenticates it to the control plane) and a list of Sealed Identity
-profile names. It never holds the credentials those profiles contain.
-
-For the full architecture model — five execution modes (0 / 1 / 2 /
-3 / 3b), the trust boundary, audit and revocation primitives — see:
-
-- <https://docs.sagewai.ai/docs/architecture> — user-facing
-- <https://github.com/sagewai/platform/tree/main/docs/architecture> — canonical contract
-
-### Enqueue API surface
-
-A workflow run is enqueued with:
-
-- `input_data` — the workflow input
-- `execution_mode` — Mode 0 (Bare) / 1 (Sandboxed) / 2 (Identity) /
-  3 (Full + CLI agent) / 3b (Full + JIT callback, planned)
-- `security_profile_ref` (optional) — name of the Sealed Identity
-  profile to inject into the sandbox at start
-- `artifact_destination` (optional, Mode 3+) — where CLI agent
-  output goes (GitHub repo, S3 bucket, mounted folder)
-
-This client may not yet expose all of these fields. See the
-[client-libraries tracking issue](https://github.com/sagewai/platform/issues/166)
-for rollout status across all 17 wrapper repos.
 
 ## Pillar Examples
 
