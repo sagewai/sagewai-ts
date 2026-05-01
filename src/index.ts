@@ -82,6 +82,52 @@ export interface CreateTokenResponse {
   agent_name: string;
 }
 
+// ── Workflow runs (Sagewai 1.0 architecture) ────────────────
+
+/** Per-run execution mode (Mode 0/1/2/3/3b).
+ *  See https://github.com/sagewai/platform/blob/main/docs/architecture/execution-modes.md */
+export type ExecutionMode = "bare" | "sandboxed" | "identity" | "full" | "full_jit";
+
+/** Where Mode 3+ CLI outputs are uploaded. */
+export interface ArtifactDestination {
+  type: "github" | "s3" | "local" | "none";
+  target?: string;
+  extra?: Record<string, unknown>;
+}
+
+/** Body of POST /api/v1/workflows/{name}/runs. */
+export interface EnqueueRequest {
+  input_data?: unknown;
+  execution_mode: ExecutionMode;
+  security_profile_ref?: string;
+  security_overrides?: Record<string, string>;
+  artifact_destination?: ArtifactDestination;
+}
+
+export interface EnqueueResponse {
+  run_id: string;
+  status: string;
+}
+
+/** Run-status payload. effective_env_keys / effective_secret_keys are
+ *  NAMES only — plaintext values never cross the control plane
+ *  (see https://github.com/sagewai/platform/blob/main/docs/architecture/security-tiers.md). */
+export interface WorkflowRun {
+  workflow_name: string;
+  run_id: string;
+  status: string;
+  input_data?: unknown;
+  output_data?: unknown;
+  started_at?: number;
+  completed_at?: number;
+  project_id?: string;
+  execution_mode: ExecutionMode;
+  security_profile_ref?: string;
+  effective_env_keys?: string[];
+  effective_secret_keys?: string[];
+  artifact_destination?: ArtifactDestination;
+}
+
 export class SagewaiError extends Error {
   constructor(
     public status: number,
@@ -179,6 +225,22 @@ export class SagewaiClient {
   /** Revoke an access token. */
   async revokeToken(tokenId: string): Promise<void> {
     await this.post(`/gateway/tokens/${encodeURIComponent(tokenId)}/revoke`, {});
+  }
+
+  // ── Workflow runs ─────────────────────────────────────────
+
+  /** Submit a new run for a registered workflow. */
+  async enqueueRun(workflowName: string, req: EnqueueRequest): Promise<EnqueueResponse> {
+    return this.post<EnqueueResponse>(
+      `/api/v1/workflows/${encodeURIComponent(workflowName)}/runs`,
+      req,
+    );
+  }
+
+  /** Get the current state of a workflow run.
+   *  Effective env/secret keys are NAMES only — never plaintext. */
+  async getWorkflowRun(runId: string): Promise<WorkflowRun> {
+    return this.get<WorkflowRun>(`/workflows/runs/${encodeURIComponent(runId)}`);
   }
 
   // ── Health ────────────────────────────────────────────────
